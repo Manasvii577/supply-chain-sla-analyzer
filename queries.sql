@@ -53,3 +53,50 @@ FROM order_seller_sla
 GROUP BY seller_state
 HAVING COUNT(DISTINCT order_id) >= 200
 ORDER BY late_rate_pct DESC;
+-- 5. Stage-Wise Delivery Duration Breakdown (On-Time vs. Late)
+SELECT
+    CASE
+        WHEN julianday(o.order_delivered_customer_date) > julianday(o.order_estimated_delivery_date)
+        THEN 'Late' ELSE 'On-Time'
+    END AS delivery_status,
+    COUNT(*) AS orders_count,
+    ROUND(AVG(julianday(o.order_delivered_carrier_date) - julianday(o.order_approved_at)), 2) AS avg_seller_dispatch_days,
+    ROUND(AVG(julianday(o.order_delivered_customer_date) - julianday(o.order_delivered_carrier_date)), 2) AS avg_carrier_transit_days,
+    ROUND(AVG(julianday(o.order_delivered_customer_date) - julianday(o.order_approved_at)), 2) AS avg_total_fulfillment_days
+FROM orders o
+WHERE o.order_status = 'delivered'
+  AND o.order_approved_at IS NOT NULL
+  AND o.order_delivered_carrier_date IS NOT NULL
+  AND o.order_delivered_customer_date IS NOT NULL
+  AND o.order_estimated_delivery_date IS NOT NULL
+  AND (julianday(o.order_delivered_carrier_date) - julianday(o.order_approved_at)) >= 0
+  AND (julianday(o.order_delivered_customer_date) - julianday(o.order_delivered_carrier_date)) >= 0
+GROUP BY delivery_status;
+
+-- 6. Monthly SLA Breach Trend (Months with >= 50 Delivered Orders)
+SELECT
+    strftime('%Y-%m', o.order_purchase_timestamp) AS order_month,
+    COUNT(*) AS delivered_orders,
+    SUM(
+        CASE
+            WHEN julianday(o.order_delivered_customer_date) > julianday(o.order_estimated_delivery_date)
+            THEN 1 ELSE 0
+        END
+    ) AS late_orders,
+    ROUND(
+        100.0 * SUM(
+            CASE
+                WHEN julianday(o.order_delivered_customer_date) > julianday(o.order_estimated_delivery_date)
+                THEN 1 ELSE 0
+            END
+        ) / COUNT(*),
+        2
+    ) AS late_rate_pct
+FROM orders o
+WHERE o.order_status = 'delivered'
+  AND o.order_purchase_timestamp IS NOT NULL
+  AND o.order_delivered_customer_date IS NOT NULL
+  AND o.order_estimated_delivery_date IS NOT NULL
+GROUP BY order_month
+HAVING delivered_orders >= 50
+ORDER BY order_month;
