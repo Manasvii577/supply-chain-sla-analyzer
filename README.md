@@ -1,5 +1,7 @@
 # Supply Chain & Delivery SLA Bottleneck Analyzer
 
+**Repository:** [https://github.com/Manasvii577/supply-chain-sla-analyzer]
+
 End-to-end logistics and SLA breach analysis built on the Olist Brazilian E-Commerce dataset using **Python**, **SQLite**, **SQL (CTEs, JOINs, Window Functions)**, and **Matplotlib**.
 
 ## Key Findings
