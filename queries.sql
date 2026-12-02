@@ -100,3 +100,39 @@ WHERE o.order_status = 'delivered'
 GROUP BY order_month
 HAVING delivered_orders >= 50
 ORDER BY order_month;
+-- 7. Window Function: Top 3 Most Delayed Product Categories per Seller State
+WITH state_cat_delays AS (
+    SELECT
+        s.seller_state,
+        COALESCE(ct.product_category_name_english, p.product_category_name, 'unknown') AS category_name,
+        COUNT(DISTINCT o.order_id) AS late_orders,
+        ROUND(AVG(julianday(o.order_delivered_customer_date) - julianday(o.order_estimated_delivery_date)), 2) AS avg_days_late
+    FROM orders o
+    JOIN items i ON o.order_id = i.order_id
+    JOIN sellers s ON i.seller_id = s.seller_id
+    LEFT JOIN products p ON i.product_id = p.product_id
+    LEFT JOIN cat_trans ct ON p.product_category_name = ct.product_category_name
+    WHERE o.order_status = 'delivered'
+      AND o.order_delivered_customer_date IS NOT NULL
+      AND o.order_estimated_delivery_date IS NOT NULL
+      AND julianday(o.order_delivered_customer_date) > julianday(o.order_estimated_delivery_date)
+    GROUP BY s.seller_state, category_name
+),
+ranked_categories AS (
+    SELECT
+        seller_state,
+        category_name,
+        late_orders,
+        avg_days_late,
+        DENSE_RANK() OVER (PARTITION BY seller_state ORDER BY late_orders DESC) AS state_delay_rank
+    FROM state_cat_delays
+)
+SELECT
+    seller_state,
+    state_delay_rank,
+    category_name,
+    late_orders,
+    avg_days_late
+FROM ranked_categories
+WHERE state_delay_rank <= 3
+ORDER BY seller_state, state_delay_rank;
